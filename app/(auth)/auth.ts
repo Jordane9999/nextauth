@@ -103,8 +103,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     async signIn({ user, account, profile }) {
       console.log(`✅ Connexion réussie: ${user.email} via ${account?.provider}`);
     },
-    async signOut({ token }) {
-      console.log(`👋 Déconnexion: ${token.email}`);
+    async signOut(message) {
+      const token = "token" in message ? message.token : null;
+      console.log(`👋 Déconnexion: ${token?.email || "utilisateur"}`);
     },
   },
 

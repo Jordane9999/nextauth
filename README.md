@@ -23,7 +23,10 @@ Projet de démonstration de l'authentification avec **NextAuth v5** (Auth.js) et
 - ✅ Affichage de l'état de connexion
 - ✅ Boutons Login/Logout avec Server Actions
 - ✅ Redirection automatique après connexion
+- ✅ Redirection vers /login pour les utilisateurs non connectés
 - ✅ TypeScript pour la sécurité des types
+- ✅ Corrections TypeScript pour next-auth beta
+- ✅ Fix hydration errors (browser extensions)
 - ✅ Tailwind CSS pour le style
 
 ## 🛠️ Technologies utilisées
@@ -175,7 +178,7 @@ Ouvrez [http://localhost:3000](http://localhost:3000) dans votre navigateur.
 
 ### Routes disponibles
 
-- `/` - Page d'accueil (publique)
+- `/` - Page d'accueil (redirige vers /login si non connecté)
 - `/login` - Page de connexion (publique)
 - `/dashboard` - Dashboard protégé (nécessite connexion)
 - `/profile` - Profile protégé (nécessite connexion)
@@ -185,23 +188,30 @@ Ouvrez [http://localhost:3000](http://localhost:3000) dans votre navigateur.
 ```
 nextauth/
 ├── app/
+│   ├── (auth)/
+│   │   ├── auth.ts                   # ⭐ Configuration NextAuth
+│   │   └── login/
+│   │       └── page.tsx              # Page de connexion
 │   ├── api/
 │   │   └── auth/
 │   │       └── [...nextauth]/
 │   │           └── route.ts          # Route API NextAuth v5
-│   ├── login/
-│   │   └── page.tsx                  # Page de connexion
-│   ├── auth.ts                       # ⭐ Configuration NextAuth
 │   ├── layout.tsx                    # Layout principal
-│   ├── page.tsx                      # Page d'accueil
+│   ├── page.tsx                      # Page d'accueil (avec redirection)
 │   └── globals.css                   # Styles globaux
 │
+├── components/
+│   └── auth/
+│       └── login-form.tsx            # Formulaire de connexion
+│
 ├── middleware.ts                     # ⭐ Protection des routes
+├── global.d.ts                       # ⭐ Déclarations TypeScript (CSS, next-auth)
 ├── types/
-│   └── next-auth.d.ts               # Types TypeScript pour NextAuth
+│   └── next-auth.d.ts                # Types TypeScript pour NextAuth
 │
 ├── .env.local                        # Variables d'environnement (SECRET)
 ├── .env.example                      # Template des variables
+├── tsconfig.json                     # Configuration TypeScript
 ├── .gitignore                        # Fichiers à ignorer
 ├── package.json                      # Dépendances
 └── README.md                         # Cette documentation
@@ -308,6 +318,32 @@ callbacks: {
 }
 ```
 
+### 5. Protection des pages
+
+Pour protéger une page et rediriger les utilisateurs non connectés :
+
+```typescript
+// app/page.tsx
+import { auth } from "@/app/(auth)/auth";
+import { redirect } from "next/navigation";
+
+export default async function Page() {
+  const session = await auth();
+
+  // Rediriger vers /login si non connecté
+  if (!session?.user) {
+    redirect("/login");
+  }
+
+  return <div>Page protégée</div>;
+}
+```
+
+Cette approche est idéale pour :
+- ✅ Pages qui ne doivent être accessibles qu'aux utilisateurs connectés
+- ✅ Redirection immédiate côté serveur (plus rapide qu'un middleware)
+- ✅ Pas de flash de contenu non autorisé
+
 ## 🔒 Sécurité
 
 ### Bonnes pratiques implémentées
@@ -340,7 +376,8 @@ pnpm install
 ### Erreur : "Invalid redirect URI"
 
 Vérifiez que l'URI de redirection dans Google Cloud Console correspond exactement :
-```
+
+```text
 http://localhost:3000/api/auth/callback/google
 ```
 
@@ -351,18 +388,76 @@ Vérifiez que `AUTH_SECRET` est défini dans `.env.local`
 ### Erreur : "Configuration invalide"
 
 Vérifiez que vos variables d'environnement sont correctes :
+
 ```bash
 # Afficher les variables (sans révéler les valeurs)
 echo $AUTH_SECRET
 echo $AUTH_GOOGLE_ID
 ```
 
-### TypeScript errors
+### Erreur TypeScript : "Cannot find module 'next-auth/providers/google'"
 
-Les erreurs TypeScript temporaires se résoudront après :
-```bash
-# Redémarrer le serveur TypeScript dans VSCode
-# Cmd + Shift + P > "TypeScript: Restart TS Server"
+Cette erreur est courante avec la version beta de NextAuth v5. **Solution** :
+
+1. Créer/modifier le fichier `global.d.ts` à la racine :
+
+```typescript
+declare module "next-auth/providers/google" {
+  const Google: any;
+  export default Google;
+}
+```
+
+2. Redémarrer le serveur TypeScript dans VSCode :
+   - `Ctrl+Shift+P` → "TypeScript: Restart TS Server"
+
+### Erreur TypeScript : "Cannot find module '*.css'"
+
+Pour résoudre les erreurs d'import CSS, ajouter dans `global.d.ts` :
+
+```typescript
+declare module "*.css" {
+  const content: string;
+  export default content;
+}
+```
+
+### Erreur : "Property 'token' does not exist on type..."
+
+Dans NextAuth v5 avec JWT, le callback `signOut` nécessite un type guard :
+
+```typescript
+async signOut(message) {
+  const token = "token" in message ? message.token : null;
+  console.log(`👋 Déconnexion: ${token?.email || "utilisateur"}`);
+}
+```
+
+### Erreur Hydration : "A tree hydrated but some attributes..."
+
+Les extensions de navigateur (ex: gestionnaires de mots de passe) peuvent ajouter des attributs au DOM. **Solution** :
+
+Ajouter `suppressHydrationWarning` sur les éléments `<html>` et `<body>` dans `app/layout.tsx` :
+
+```typescript
+<html lang="en" suppressHydrationWarning>
+  <body suppressHydrationWarning>
+    {children}
+  </body>
+</html>
+```
+
+### Configuration TypeScript recommandée
+
+Dans `tsconfig.json`, activer ces options pour plus de sécurité :
+
+```json
+{
+  "compilerOptions": {
+    "strict": true,
+    "forceConsistentCasingInFileNames": true
+  }
+}
 ```
 
 ## 📚 Ressources supplémentaires
